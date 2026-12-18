@@ -17,6 +17,7 @@ class SchemaTests(unittest.TestCase):
     def test_wrong_type_and_range(self):
         self.assertTrue(validate({**GOOD, "temperature_c": "hot"}))
         self.assertTrue(validate({**GOOD, "temperature_c": 500}))
+        self.assertTrue(validate({**GOOD, "temperature_c": float("nan")}))  # PostgreSQL JSONB refuses NaN
 
     def test_bool_is_not_a_number(self):
         self.assertTrue(validate({**GOOD, "temperature_c": True}))
@@ -24,6 +25,9 @@ class SchemaTests(unittest.TestCase):
     def test_unknown_field_and_bad_ts(self):
         self.assertTrue(validate({**GOOD, "foo": 1}))
         self.assertTrue(validate({**GOOD, "ts": "yesterday"}))
+        self.assertTrue(validate({**GOOD, "ts": "2026-01-01T12:00:00+02:00"}))  # same instant, other spelling
+        self.assertTrue(validate({**GOOD, "ts": "2026-01-01"}))
+        self.assertTrue(validate({**GOOD, "ts": "2026-13-01T10:00:00Z"}))  # right shape, impossible date
 
     def test_not_an_object(self):
         self.assertTrue(validate([1, 2, 3]))

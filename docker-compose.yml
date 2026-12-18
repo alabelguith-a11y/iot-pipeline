@@ -1,5 +1,5 @@
 # Full architecture (dev profile): Simulator -> MQTT -> Bridge -> Kafka -> Consumer -> PostgreSQL -> ETL
-# Quick start: cp .env.example .env && docker compose up -d --build
+# Quick start: docker compose up -d --build   (set POSTGRES_USER/PASSWORD/DB in .env to replace the change-me defaults)
 x-app: &app
   build: .
   restart: unless-stopped
@@ -20,7 +20,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-iot}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
       POSTGRES_DB: ${POSTGRES_DB:-iot}
-    ports: ["5432:5432"]
+    ports: ["127.0.0.1:5432:5432"]   # this machine only: the default password is public
     volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-iot}"]
@@ -29,12 +29,12 @@ services:
 
   mosquitto:
     image: eclipse-mosquitto:2
-    ports: ["1883:1883"]
+    ports: ["1883:1883"]   # shortcut: open to the LAN with anonymous publish so real ESP32s can connect; add password_file/TLS before leaving a trusted network
     volumes: ["./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro"]
 
   kafka:
     image: apache/kafka:3.8.0       # KRaft mode, no ZooKeeper
-    ports: ["9092:9092"]
+    ports: ["127.0.0.1:9092:9092"]
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
@@ -75,7 +75,7 @@ services:
   metabase:                         # optional BI (free Looker Studio alternative): docker compose --profile viz up
     image: metabase/metabase:latest
     profiles: [viz]
-    ports: ["3000:3000"]
+    ports: ["127.0.0.1:3000:3000"]
     depends_on: [postgres]
 
 volumes:

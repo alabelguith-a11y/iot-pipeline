@@ -3,7 +3,6 @@ Offsets are committed only AFTER the batch is stored. Run: python -m iotpipe.con
 """
 from __future__ import annotations
 
-import json
 import logging
 import signal
 import threading
@@ -11,7 +10,7 @@ import threading
 from . import loader
 from .config import load
 from .db import connect
-from .schema import validate
+from .schema import parse
 
 log = logging.getLogger("consumer")
 
@@ -20,12 +19,7 @@ def split_batch(payloads: list[bytes]) -> tuple[list[dict], list[tuple[str, byte
     """Return (valid readings, [(reason, raw)] rejects). Defence in depth: re-validate after Kafka."""
     good, bad = [], []
     for raw in payloads:
-        try:
-            obj = json.loads(raw)
-        except (ValueError, UnicodeDecodeError):
-            bad.append(("invalid_json", raw))
-            continue
-        errs = validate(obj)
+        obj, errs = parse(raw)
         (bad.append(("; ".join(errs), raw)) if errs else good.append(obj))
     return good, bad
 

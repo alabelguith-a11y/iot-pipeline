@@ -14,7 +14,7 @@ import time
 from . import loader, transport
 from .config import Settings, load
 from .db import connect
-from .schema import validate
+from .schema import parse
 
 log = logging.getLogger("bridge")
 
@@ -64,12 +64,14 @@ class KafkaSink:
         self.stats = {"accepted": 0, "rejected": 0}
 
     def accept(self, reading: dict):
-        self.producer.produce(self.s.kafka_topic, key=reading["device_id"], value=json.dumps(reading))
+        self.producer.produce(self.s.kafka_topic, key=reading["device_id"], value=json.dumps(reading),
+                              on_delivery=_on_delivery)
         self.producer.poll(0)
         self.stats["accepted"] += 1
 
     def reject(self, reason: str, raw: bytes):
-        self.producer.produce(self.s.kafka_dlq_topic, value=raw, headers={"reason": reason[:200]})
+        self.producer.produce(self.s.kafka_dlq_topic, value=raw, headers={"reason": reason[:200]},
+                              on_delivery=_on_delivery)
         self.producer.poll(0)
         self.stats["rejected"] += 1
 
@@ -77,7 +79,14 @@ class KafkaSink:
         self.producer.poll(0)
 
     def close(self):
-        self.producer.flush(10)
+        left = self.producer.flush(10)
+        if left:
+            log.error("%d messages were never delivered to Kafka", left)
+
+
+def _on_delivery(err, _msg):
+    if err is not None:
+        log.error("kafka delivery failed: %s", err)
 
 
 def make_sink(s: Settings):
@@ -87,12 +96,7 @@ def make_sink(s: Settings):
 # ------------------------------------------------------------------------- logic
 def process(topic: str, payload: bytes, sink) -> bool:
     """Validate one message. Pure function over (topic, payload) -> easy to unit test."""
-    try:
-        obj = json.loads(payload)
-    except (ValueError, UnicodeDecodeError):
-        sink.reject("invalid_json", payload)
-        return False
-    errors = validate(obj)
+    obj, errors = parse(payload)
     if not errors:
         parts = topic.split("/")
         if len(parts) != 3 or parts[1] != obj["device_id"]:

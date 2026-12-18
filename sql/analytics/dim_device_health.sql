@@ -17,6 +17,8 @@ SELECT
   a.total_readings,
   l.battery_v  AS last_battery_v,
   l.fw_version AS fw_version,
-  CASE WHEN l.battery_v < 3.4 THEN 'low_battery' ELSE 'ok' END AS status
+  CASE WHEN l.device_id IS NULL THEN 'no_valid_readings'
+       WHEN l.battery_v < 3.4 THEN 'low_battery'
+       ELSE 'ok' END AS status
 FROM agg a
 LEFT JOIN latest l ON l.device_id = a.device_id AND l.rn = 1

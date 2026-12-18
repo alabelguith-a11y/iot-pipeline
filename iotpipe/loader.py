@@ -33,17 +33,16 @@ def ensure_raw_tables(db: DB):
 
 def insert_raw(db: DB, readings: list[dict]) -> int:
     """Insert readings; redelivered reading_ids are ignored. Returns number of NEW rows."""
-    inserted = 0
+    if not readings:
+        return 0
     ts = now_iso()
-    for r in readings:
-        cur = db.execute(
-            "INSERT INTO raw_readings (reading_id, device_id, payload, ingested_at) "
-            "VALUES (?, ?, ?, ?) ON CONFLICT (reading_id) DO NOTHING",
-            (r["reading_id"], r["device_id"], json.dumps(r, separators=(",", ":")), ts),
-        )
-        inserted += max(cur.rowcount, 0)
+    cur = db.executemany(
+        "INSERT INTO raw_readings (reading_id, device_id, payload, ingested_at) "
+        "VALUES (?, ?, ?, ?) ON CONFLICT (reading_id) DO NOTHING",
+        [(r["reading_id"], r["device_id"], json.dumps(r, separators=(",", ":")), ts) for r in readings],
+    )
     db.commit()
-    return inserted
+    return max(cur.rowcount, 0)  # both drivers sum rowcount over the batch; conflicts count 0
 
 
 def insert_dead_letter(db: DB, reason: str, raw: bytes | str):

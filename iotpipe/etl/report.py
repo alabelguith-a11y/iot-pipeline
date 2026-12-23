@@ -4,6 +4,14 @@ from __future__ import annotations
 from ..config import load
 from ..db import connect
 
+# Shared with iotpipe/dashboard.py so both views read the tables the same way.
+QUALITY_SQL = "SELECT * FROM fct_ingestion_quality"
+HEALTH_COLS = ["device_id", "total_readings", "last_seen", "last_battery_v", "status"]
+HEALTH_SQL = f"SELECT {', '.join(HEALTH_COLS)} FROM dim_device_health ORDER BY device_id"
+REJECTED_SQL = "SELECT substr(reason, 1, 60) AS reason, COUNT(*) AS n FROM dead_letter GROUP BY 1 ORDER BY n DESC"
+LINEAGE_SQL = ("SELECT DISTINCT source, target FROM gov_lineage "
+               "WHERE run_id = (SELECT MAX(run_id) FROM gov_lineage) ORDER BY source, target")
+
 
 def table(rows: list[dict], cols: list[str]) -> str:
     def f(v):
@@ -17,25 +25,16 @@ def table(rows: list[dict], cols: list[str]) -> str:
 def main():
     db = connect(load().db_url)
     print("\n== Ingestion reconciliation ==")
-    q = db.query("SELECT * FROM fct_ingestion_quality")
+    q = db.query(QUALITY_SQL)
     print(table(q, list(q[0])))
     print("\n== Device health ==")
-    print(table(
-        db.query(
-            "SELECT device_id, total_readings, last_seen, last_battery_v, status "
-            "FROM dim_device_health ORDER BY device_id"
-        ),
-        ["device_id", "total_readings", "last_seen", "last_battery_v", "status"],
-    ))
+    print(table(db.query(HEALTH_SQL), HEALTH_COLS))
     print("\n== Anomalies by type ==")
     print(table(db.query("SELECT anomaly_type, COUNT(*) AS n FROM fct_anomalies GROUP BY anomaly_type"), ["anomaly_type", "n"]))
     print("\n== Rejected messages by reason ==")
-    print(table(db.query("SELECT substr(reason,1,45) AS reason, COUNT(*) AS n "
-                        "FROM dead_letter GROUP BY 1 ORDER BY n DESC"),
-                ["reason", "n"]))
+    print(table(db.query(REJECTED_SQL), ["reason", "n"]))
     print("\n== Lineage (latest run) ==")
-    print(table(db.query("SELECT DISTINCT source, target FROM gov_lineage WHERE run_id=(SELECT MAX(run_id) FROM gov_lineage)"),
-                ["source", "target"]))
+    print(table(db.query(LINEAGE_SQL), ["source", "target"]))
     db.close()
 
 

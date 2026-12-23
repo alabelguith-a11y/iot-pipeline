@@ -12,6 +12,7 @@ from fastapi.responses import HTMLResponse
 
 from .config import load
 from .db import connect
+from .etl.report import HEALTH_COLS, HEALTH_SQL, LINEAGE_SQL, QUALITY_SQL, REJECTED_SQL
 
 app = FastAPI(title="IoT Pipeline Dashboard")
 
@@ -59,11 +60,8 @@ def dashboard_html() -> str:
                 ("devices", "dim_device_health"),
             )
         ]
-        quality = query_or_empty(db, "SELECT * FROM fct_ingestion_quality")
-        health = query_or_empty(db,
-            "SELECT device_id, total_readings, last_seen, last_battery_v, status "
-            "FROM dim_device_health ORDER BY device_id"
-        )
+        quality = query_or_empty(db, QUALITY_SQL)
+        health = query_or_empty(db, HEALTH_SQL)
         hourly = query_or_empty(db,
             "SELECT device_id, event_hour, n_readings, avg_temperature_c, avg_humidity_pct "
             "FROM fct_hourly_metrics ORDER BY event_hour DESC, device_id LIMIT 24"
@@ -72,14 +70,8 @@ def dashboard_html() -> str:
             "SELECT device_id, event_ts, anomaly_type, temperature_c "
             "FROM fct_anomalies ORDER BY event_ts DESC LIMIT 20"
         )
-        rejected = query_or_empty(db,
-            "SELECT substr(reason, 1, 60) AS reason, COUNT(*) AS n "
-            "FROM dead_letter GROUP BY 1 ORDER BY n DESC"
-        )
-        lineage = query_or_empty(db,
-            "SELECT DISTINCT source, target FROM gov_lineage "
-            "WHERE run_id = (SELECT MAX(run_id) FROM gov_lineage) ORDER BY source, target"
-        )
+        rejected = query_or_empty(db, REJECTED_SQL)
+        lineage = query_or_empty(db, LINEAGE_SQL)
     finally:
         db.close()
 
@@ -113,7 +105,7 @@ td {{ font-size: 13px; }} .empty {{ color: var(--muted); text-align: center; pad
 <div class="cards">{cards}</div>
 <div class="grid">
 <section class="wide"><h2>Ingestion reconciliation</h2>{quality_summary}</section>
-<section><h2>Device health</h2>{table(health, ["device_id", "total_readings", "last_seen", "last_battery_v", "status"])}</section>
+<section><h2>Device health</h2>{table(health, HEALTH_COLS)}</section>
 <section><h2>Rejected messages</h2>{table(rejected, ["reason", "n"])}</section>
 <section class="wide"><h2>Hourly metrics</h2>{table(hourly, ["device_id", "event_hour", "n_readings", "avg_temperature_c", "avg_humidity_pct"])}</section>
 <section><h2>Anomalies</h2>{table(anomalies, ["device_id", "event_ts", "anomaly_type", "temperature_c"])}</section>

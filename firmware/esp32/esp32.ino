@@ -63,6 +63,7 @@ void loop() {
   if (WiFi.status() != WL_CONNECTED) connectWifi();
   connectMqtt();
   mqtt.loop();
+  if (time(nullptr) < 1700000000) return;              // NTP not synced yet: never send 1970 timestamps
 
   static uint32_t last = 0;
   if (millis() - last < PUBLISH_EVERY_MS) return;

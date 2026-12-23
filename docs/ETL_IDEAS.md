@@ -1,6 +1,6 @@
 # Data-treatment (ETL/ELT) ideas
 
-What the repo already does is marked ✅. Everything else is an upgrade path ordered roughly by portfolio value per hour of effort.
+What the repo already does is marked ✅. Everything else is an upgrade path ordered roughly by value per hour of effort.
 
 ## 1. Ingestion hygiene (raw layer)
 - ✅ **Store the raw payload untouched** (`raw_readings.payload`) and parse later: you can always re-process after a bug fix (ELT, not ETL).

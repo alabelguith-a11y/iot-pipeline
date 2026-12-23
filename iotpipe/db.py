@@ -26,8 +26,16 @@ class DB:
     # -- helpers ---------------------------------------------------------
     def execute(self, sql: str, params: tuple = ()):
         cur = self.conn.cursor()
-        cur.execute(sql.replace("?", self.ph) if self.ph != "?" else sql, params)
+        cur.execute(self._placeholders(sql), params)
         return cur
+
+    def executemany(self, sql: str, rows: list[tuple]):
+        cur = self.conn.cursor()
+        cur.executemany(self._placeholders(sql), rows)
+        return cur
+
+    def _placeholders(self, sql: str) -> str:
+        return sql.replace("?", self.ph) if self.ph != "?" else sql
 
     def query(self, sql: str, params: tuple = ()) -> list[dict]:
         cur = self.execute(sql, params)
@@ -47,11 +55,14 @@ class DB:
 
     # -- dialect abstraction for the SQL models --------------------------
     _JSON_GET = re.compile(r"JSON_GET\(\s*(\w+)\s*,\s*'(\w+)'\s*\)")
+    _SECONDS = re.compile(r"SECONDS\(\s*(\w+)\s*\)")
 
     def render(self, sql: str) -> str:
-        """Translate portable macros. JSON_GET(col,'key') -> engine specific JSON extraction."""
+        """Translate portable macros. JSON_GET(col,'key') -> JSON extraction; SECONDS(ts_col) -> Unix seconds."""
         if self.dialect == "sqlite":
+            sql = self._SECONDS.sub(r"CAST(strftime('%s', \1) AS INTEGER)", sql)
             return self._JSON_GET.sub(r"json_extract(\1, '$.\2')", sql)
+        sql = self._SECONDS.sub(r"EXTRACT(EPOCH FROM CAST(\1 AS timestamptz))", sql)
         return self._JSON_GET.sub(r"(\1 ->> '\2')", sql)
 
 

@@ -23,7 +23,6 @@ dashboard:
 	DB_URL=$${DB_URL:-sqlite:///data/demo.db} $(PY) -m iotpipe.dashboard
 
 up:                ## full stack: Mosquitto + Kafka + PostgreSQL + bridge + consumer + simulator + ETL loop
-	cp -n .env.example .env || true
 	docker compose up -d --build
 
 down:

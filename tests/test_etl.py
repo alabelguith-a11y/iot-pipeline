@@ -74,6 +74,26 @@ class EtlTests(unittest.TestCase):
         self.assertEqual(status["esp32-04"], "low_battery")
         self.assertEqual(status["esp32-01"], "ok")
 
+    def test_device_without_valid_readings_flagged(self):
+        r = {"reading_id": "esp32-09-00000001", "device_id": "esp32-09", "ts": "2026-01-01T10:00:00Z",
+             "temperature_c": 110.0, "humidity_pct": 50.0}  # implausible and no battery_v
+        loader.insert_raw(self.db, [r])
+        runner.run(self.db)
+        self.assertEqual(self.db.query("SELECT status FROM dim_device_health")[0]["status"], "no_valid_readings")
+
+    def test_temperature_jump_needs_close_readings(self):
+        base = {"device_id": "esp32-09", "humidity_pct": 50.0}
+        rows = [
+            {**base, "reading_id": "esp32-09-00000001", "ts": "2026-01-01T10:00:00Z", "temperature_c": 20.0},
+            {**base, "reading_id": "esp32-09-00000002", "ts": "2026-01-01T10:01:00Z", "temperature_c": 27.0},
+            {**base, "reading_id": "esp32-09-00000003", "ts": "2026-01-01T16:00:00Z", "temperature_c": 34.0},
+        ]
+        self.assertEqual(loader.insert_raw(self.db, rows), 3)
+        self.assertEqual(loader.insert_raw(self.db, rows), 0)  # redelivered batch: nothing new
+        runner.run(self.db)
+        jumps = self.db.query("SELECT event_ts FROM fct_anomalies WHERE anomaly_type = 'temperature_jump'")
+        self.assertEqual([j["event_ts"] for j in jumps], ["2026-01-01T10:01:00Z"])  # not the one after a 6 h gap
+
     def test_assertion_actually_fails_on_bad_data(self):
         load_messages(self.db, generate(defects={}, end=self.end))
         runner.run(self.db)

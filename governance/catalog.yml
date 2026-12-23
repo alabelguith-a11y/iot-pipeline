@@ -37,7 +37,7 @@ tables:
       total_readings: {description: Number of staged readings, sensitivity: public}
       last_battery_v: {description: Latest battery voltage, sensitivity: internal}
       fw_version:     {description: Latest firmware version, sensitivity: internal}
-      status:         {description: "ok or low_battery (< 3.4 V)", sensitivity: internal}
+      status:         {description: "ok, low_battery (< 3.4 V) or no_valid_readings", sensitivity: internal}
   fct_anomalies:
     description: Out-of-range readings and temperature jumps.
     columns:
